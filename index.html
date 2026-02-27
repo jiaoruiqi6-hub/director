@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Director - 木偶人姿势控制台</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #1a1a2e; color: #e0e0e0;
+  font-family: 'Segoe UI', sans-serif;
+  overflow: hidden; height: 100vh;
+  display: flex; flex-direction: column;
+}
+#toolbar {
+  height: 48px; background: #16213e;
+  border-bottom: 1px solid #0f3460;
+  display: flex; align-items: center;
+  padding: 0 12px; gap: 8px; z-index: 100; flex-shrink: 0;
+}
+.logo { font-size: 18px; font-weight: 700; color: #e94560; margin-right: 16px; letter-spacing: 3px; }
+.tool-group { display: flex; gap: 4px; padding: 0 8px; border-right: 1px solid #0f3460; }
+.tool-group:last-child { border-right: none; }
+.btn {
+  padding: 5px 12px; border: 1px solid #0f3460;
+  background: transparent; color: #a0a0c0;
+  border-radius: 4px; cursor: pointer; font-size: 12px; transition: all 0.2s;
+}
+.btn:hover { background: #0f3460; color: #fff; }
+.btn.active { background: #e94560; border-color: #e94560; color: #fff; }
+.btn-icon { width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.spacer { flex: 1; }
+#status-bar { font-size: 11px; color: #505070; }
+#main { flex: 1; display: flex; overflow: hidden; }
+#left-panel {
+  width: 190px; background: #16213e;
+  border-right: 1px solid #0f3460;
+  display: flex; flex-direction: column;
+  flex-shrink: 0; overflow-y: auto;
+}
+.panel-section { border-bottom: 1px solid #0f3460; }
+.panel-title {
+  padding: 8px 12px; font-size: 10px; font-weight: 700;
+  color: #505070; text-transform: uppercase; letter-spacing: 1px;
+  user-select: none;
+}
+.panel-content { padding: 8px; }
+.bone-tree { list-style: none; }
+.bone-item {
+  padding: 4px 8px; border-radius: 3px; cursor: pointer;
+  font-size: 11px; color: #7070a0;
+  display: flex; align-items: center; gap: 6px; transition: all 0.15s;
+}
+.bone-item:hover { background: #0f3460; color: #c0c0e0; }
+.bone-item.selected { background: #e94560; color: #fff; }
+.bone-dot { width: 6px; height: 6px; border-radius: 50%; background: #3050a0; flex-shrink: 0; }
+.bone-item.selected .bone-dot { background: #fff; }
+.bone-indent { padding-left: 14px; }
+.bone-indent2 { padding-left: 28px; }
+.pose-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.pose-btn {
+  padding: 7px 4px; background: #0f3460;
+  border: 1px solid #1a3a6e; border-radius: 4px;
+  cursor: pointer; font-size: 11px; color: #7070a0;
+  text-align: center; transition: all 0.2s;
+}
+.pose-btn:hover { background: #1a4a8e; color: #c0c0e0; border-color: #2a5aae; }
+#viewport-container { flex: 1; position: relative; overflow: hidden; background: #0a0a18; }
+#canvas { display: block; width: 100%; height: 100%; }
+#camera-hud {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 10;
+}
+#frame-overlay {
+  position: absolute; border: 2px solid rgba(233,69,96,0.7);
+  box-shadow: 0 0 0 9999px rgba(0,0,0,0.35);
+  pointer-events: none; display: none;
+}
+#grid-overlay { position: absolute; pointer-events: none; display: none; }
+#camera-info {
+  position: absolute; top: 12px; left: 12px;
+  background: rgba(0,0,0,0.65); padding: 6px 10px;
+  border-radius: 4px; font-size: 11px; color: #e94560;
+  font-family: monospace; line-height: 1.9;
+}
+#mode-indicator {
+  position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%);
+  background: rgba(233,69,96,0.85); padding: 3px 14px;
+  border-radius: 10px; font-size: 11px; color: #fff; font-weight: 700; letter-spacing: 1px;
+}
+#crosshair {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%,-50%);
+  width: 18px; height: 18px; pointer-events: none; opacity: 0.35;
+}
+#crosshair::before, #crosshair::after { content: ''; position: absolute; background: #e94560; }
+#crosshair::before { width: 1px; height: 100%; left: 50%; top: 0; }
+#crosshair::after { width: 100%; height: 1px; top: 50%; left: 0; }
+#minimap {
+  position: absolute; bottom: 72px; right: 12px;
+  width: 110px; height: 82px;
+  background: rgba(10,10,24,0.9); border: 1px solid #0f3460;
+  border-radius: 4px; overflow: hidden;
+}
+#minimap-canvas { width: 100%; height: 100%; }
+#minimap-label { position: absolute; top: 3px; left: 5px; font-size: 9px; color: #404060; letter-spacing: 1px; }
+#right-panel {
+  width: 230px; background: #16213e;
+  border-left: 1px solid #0f3460;
+  display: flex; flex-direction: column;
+  flex-shrink: 0; overflow-y: auto;
+}
+.prop-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+.prop-label { font-size: 11px; color: #505070; width: 56px; flex-shrink: 0; }
+.prop-value { font-size: 11px; color: #e94560; width: 38px; text-align: right; font-family: monospace; }
+input[type=range] {
+  flex: 1; height: 3px; -webkit-appearance: none; appearance: none;
+  background: #0f3460; border-radius: 2px; outline: none; cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 11px; height: 11px;
+  border-radius: 50%; background: #e94560; cursor: pointer;
+}
+select {
+  flex: 1; background: #0f3460; border: 1px solid #1a3a6e;
+  color: #a0a0c0; padding: 3px 5px; border-radius: 3px; font-size: 11px; outline: none;
+}
+.axis-row { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+.axis-label { font-size: 11px; font-weight: 700; width: 12px; }
+.axis-label.x { color: #ff5555; }
+.axis-label.y { color: #55ff55; }
+.axis-label.z { color: #5588ff; }
+#timeline {
+  height: 52px; background: #16213e;
+  border-top: 1px solid #0f3460;
+  display: flex; align-items: center;
+  padding: 0 10px; gap: 8px; flex-shrink: 0;
+}
+#timeline-track {
+  flex: 1; height: 28px; background: #0a0a18;
+  border-radius: 3px; border: 1px solid #0f3460;
+  position: relative; cursor: pointer; overflow: hidden;
+}
+#timeline-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #e94560; left: 0; }
+.kf-dot {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #e94560; border: 2px solid #fff; cursor: pointer; margin-left: -4px;
+}
+#tl-time { font-size: 11px; color: #e94560; font-family: monospace; width: 44px; }
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: #0a0a18; }
+::-webkit-scrollbar-thumb { background: #0f3460; border-radius: 2px; }
+#tooltip {
+  position: fixed; background: rgba(0,0,0,0.85); color: #e0e0e0;
+  padding: 4px 8px; border-radius: 3px; font-size: 11px;
+  pointer-events: none; z-index: 1000; display: none;
+}
+#loading {
+  position: fixed; inset: 0; background: #1a1a2e;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 9999; gap: 16px;
+}
+#loading-text { color: #e94560; font-size: 14px; letter-spacing: 2px; }
+#loading-bar { width: 200px; height: 3px; background: #0f3460; border-radius: 2px; overflow: hidden; }
+#loading-fill { height: 100%; background: #e94560; width: 0%; transition: width 0.3s; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="logo" style="font-size:28px;letter-spacing:6px;">DIRECTOR</div>
+  <div id="loading-text">正在加载 Three.js...</div>
+  <div id="loading-bar"><div id="loading-fill"></div></div>
+</div>
+
+<div id="toolbar">
+  <span class="logo">DIRECTOR</span>
+  <div class="tool-group">
+    <button class="btn active" id="btn-fk" onclick="App.setMode('fk')">FK</button>
+    <button class="btn" id="btn-ik" onclick="App.setMode('ik')">IK</button>
+  </div>
+  <div class="tool-group">
+    <button class="btn btn-icon" title="旋转关节" onclick="App.setTransform('rotate')" id="btn-rotate">↻</button>
+    <button class="btn btn-icon" title="移动根节点" onclick="App.setTransform('translate')" id="btn-translate">✛</button>
+  </div>
+  <div class="tool-group">
+    <button class="btn active" id="btn-orbit" onclick="App.setCameraMode('orbit')">轨道</button>
+    <button class="btn" id="btn-dolly" onclick="App.setCameraMode('dolly')">推拉</button>
+    <button class="btn" id="btn-pan" onclick="App.setCameraMode('pan')">摇移</button>
+    <button class="btn" id="btn-fps" onclick="App.setCameraMode('fps')">FPS</button>
+  </div>
+  <div class="tool-group">
+    <button class="btn" onclick="App.addKeyframe()">+ 关键帧</button>
+    <button class="btn" id="play-btn" onclick="App.togglePlay()">▶ 播放</button>
+  </div>
+  <div class="tool-group">
+    <button class="btn" onclick="App.saveProject()">保存</button>
+    <label class="btn" style="cursor:pointer;">加载<input type="file" accept=".json" style="display:none;" onchange="App.loadProject(this.files[0]);this.value=''"></label>
+  </div>
+  <div class="spacer"></div>
+  <span id="status-bar">左键选关节 · 右键旋转视角 · 滚轮缩放</span>
+  <div class="tool-group">
+    <button class="btn" onclick="App.screenshot()">截图</button>
+    <button class="btn" onclick="App.resetPose()">重置</button>
+  </div>
+</div>
+
+<div id="main">
+  <div id="left-panel">
+    <div class="panel-section">
+      <div class="panel-title">角色</div>
+      <div class="panel-content">
+        <div class="pose-grid">
+          <div class="pose-btn" id="char-human" onclick="App.switchCharacter('human')" style="background:#e94560;color:#fff;">人类</div>
+          <div class="pose-btn" id="char-animal" onclick="App.switchCharacter('animal')">动物</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-title">骨骼层级</div>
+      <div class="panel-content">
+        <ul class="bone-tree" id="bone-tree"></ul>
+      </div>
+    </div>
+    <div class="panel-section" id="human-poses">
+      <div class="panel-title">预设姿势</div>
+      <div class="panel-content">
+        <div class="pose-grid">
+          <div class="pose-btn" onclick="App.applyPose('tpose')">T-Pose</div>
+          <div class="pose-btn" onclick="App.applyPose('apose')">A-Pose</div>
+          <div class="pose-btn" onclick="App.applyPose('stand')">站立</div>
+          <div class="pose-btn" onclick="App.applyPose('sit')">坐姿</div>
+          <div class="pose-btn" onclick="App.applyPose('run')">奔跑</div>
+          <div class="pose-btn" onclick="App.applyPose('fight')">战斗</div>
+          <div class="pose-btn" onclick="App.applyPose('point')">指向</div>
+          <div class="pose-btn" onclick="App.applyPose('think')">思考</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel-section" id="animal-poses" style="display:none;">
+      <div class="panel-title">动物预设姿势</div>
+      <div class="panel-content">
+        <div class="pose-grid">
+          <div class="pose-btn" onclick="App.applyAnimalPreset('stand')">站立</div>
+          <div class="pose-btn" onclick="App.applyAnimalPreset('sit')">坐姿</div>
+          <div class="pose-btn" onclick="App.applyAnimalPreset('run')">奔跑</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-title">场景</div>
+      <div class="panel-content">
+        <div class="prop-row">
+          <span class="prop-label">背景</span>
+          <select id="bg-select" onchange="App.changeBg(this.value)">
+            <option value="dark">暗室</option>
+            <option value="studio">摄影棚</option>
+            <option value="outdoor">户外</option>
+            <option value="grid">网格</option>
+          </select>
+        </div>
+        <div class="prop-row" style="margin-top:5px;">
+          <label class="btn" style="cursor:pointer;font-size:11px;padding:4px 8px;">
+            导入图片<input type="file" accept="image/*" style="display:none;" onchange="App.loadBgImage(this.files[0]);this.value=''">
+          </label>
+          <button class="btn" style="font-size:11px;padding:4px 8px;margin-left:4px;" onclick="App.clearBgImage()">清除</button>
+        </div>
+        <div class="prop-row" style="margin-top:6px;">
+          <span class="prop-label">灯光</span>
+          <input type="range" min="0" max="300" value="150" oninput="App.setLight(this.value);document.getElementById('lv').textContent=this.value">
+          <span class="prop-value" id="lv">150</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewport-container">
+    <canvas id="canvas"></canvas>
+    <div id="camera-hud">
+      <div id="frame-overlay"></div>
+      <canvas id="grid-overlay"></canvas>
+      <div id="camera-info">
+        <div id="info-focal">焦距: 50mm</div>
+        <div id="info-aperture">光圈: f/2.8</div>
+        <div id="info-mode">模式: 轨道</div>
+      </div>
+      <div id="crosshair"></div>
+      <div id="mode-indicator">FK 模式</div>
+    </div>
+    <div id="minimap">
+      <canvas id="minimap-canvas"></canvas>
+      <div id="minimap-label">TOP VIEW</div>
+    </div>
+  </div>
+
+  <div id="right-panel">
+    <div class="panel-section">
+      <div class="panel-title">关节属性</div>
+      <div class="panel-content" id="joint-panel">
+        <div id="no-sel" style="font-size:11px;color:#404060;text-align:center;padding:16px 0;">点击选择关节</div>
+        <div id="joint-ctrl" style="display:none;">
+          <div style="font-size:12px;color:#c0c0e0;margin-bottom:10px;font-weight:600;" id="joint-name-label">-</div>
+          <div class="axis-row">
+            <span class="axis-label x">X</span>
+            <input type="range" id="rx" min="-180" max="180" value="0" oninput="App.setRot('x',this.value)">
+            <span class="prop-value" id="rx-v">0°</span>
+          </div>
+          <div class="axis-row">
+            <span class="axis-label y">Y</span>
+            <input type="range" id="ry" min="-180" max="180" value="0" oninput="App.setRot('y',this.value)">
+            <span class="prop-value" id="ry-v">0°</span>
+          </div>
+          <div class="axis-row">
+            <span class="axis-label z">Z</span>
+            <input type="range" id="rz" min="-180" max="180" value="0" oninput="App.setRot('z',this.value)">
+            <span class="prop-value" id="rz-v">0°</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-title">摄像机参数</div>
+      <div class="panel-content">
+        <div class="prop-row">
+          <span class="prop-label">焦距mm</span>
+          <input type="range" id="focal" min="14" max="200" value="50" oninput="App.setFocal(this.value)">
+          <span class="prop-value" id="focal-v">50</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-label">景深</span>
+          <input type="range" id="dof" min="0" max="100" value="0" oninput="App.setDof(this.value)">
+          <span class="prop-value" id="dof-v">0</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-label">曝光</span>
+          <input type="range" id="exposure" min="10" max="300" value="100" oninput="App.setExposure(this.value)">
+          <span class="prop-value" id="exp-v">1.0</span>
+        </div>
+        <div class="prop-row">
+          <span class="prop-label">高度</span>
+          <input type="range" id="cam-h" min="-100" max="400" value="150" oninput="App.setCamHeight(this.value)">
+          <span class="prop-value" id="camh-v">1.5</span>
+        </div>
+        <div style="margin-top:8px;">
+          <div style="font-size:10px;color:#505070;margin-bottom:5px;text-transform:uppercase;letter-spacing:1px;">视角预设</div>
+          <div class="pose-grid">
+            <div class="pose-btn" onclick="App.camPreset('front')">正面</div>
+            <div class="pose-btn" onclick="App.camPreset('side')">侧面</div>
+            <div class="pose-btn" onclick="App.camPreset('top')">俯视</div>
+            <div class="pose-btn" onclick="App.camPreset('low')">仰视</div>
+            <div class="pose-btn" onclick="App.camPreset('45')">45°</div>
+            <div class="pose-btn" onclick="App.camPreset('close')">特写</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-title">取景框</div>
+      <div class="panel-content">
+        <div class="prop-row">
+          <span class="prop-label">比例</span>
+          <select onchange="App.setAspect(this.value)">
+            <option value="16:9">16:9</option>
+            <option value="4:3">4:3</option>
+            <option value="1:1">1:1</option>
+            <option value="2.35:1">2.35:1 宽银幕</option>
+            <option value="9:16">9:16 竖屏</option>
+          </select>
+        </div>
+        <div class="prop-row" style="margin-top:5px;">
+          <label style="font-size:11px;color:#606080;display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="cb-frame" onchange="App.toggleFrame(this.checked)"> 取景框
+          </label>
+        </div>
+        <div class="prop-row">
+          <label style="font-size:11px;color:#606080;display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="cb-grid" onchange="App.toggleGrid(this.checked)"> 三分法
+          </label>
+        </div>
+      </div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-title">摄像机道具</div>
+      <div class="panel-content">
+        <div class="pose-grid">
+          <div class="pose-btn cam-model-btn" onclick="toggleCameraModel('dslr',this)">DSLR单反</div>
+          <div class="pose-btn cam-model-btn" onclick="toggleCameraModel('video',this)">摄像机</div>
+          <div class="pose-btn cam-model-btn" onclick="toggleCameraModel('cinema',this)">电影机</div>
+          <div class="pose-btn cam-model-btn" onclick="toggleCameraModel('drone',this)">无人机</div>
+          <div class="pose-btn cam-model-btn" onclick="toggleCameraModel('action',this)">运动相机</div>
+          <div class="pose-btn cam-model-btn" onclick="toggleCameraModel('phone',this)">手机</div>
+        </div>
+        <button class="btn" style="width:100%;margin-top:6px;font-size:11px;" onclick="App.removeAllCameraModels();document.querySelectorAll('.cam-model-btn').forEach(function(b){b.style.background='';b.style.color=''})">清除全部</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="timeline">
+  <button class="btn btn-icon" id="play-btn2" onclick="App.togglePlay()">▶</button>
+  <button class="btn btn-icon" onclick="App.stopPlay()">■</button>
+  <span id="tl-time">0:00</span>
+  <div id="timeline-track" onclick="App.seekTimeline(event)">
+    <div id="timeline-cursor"></div>
+  </div>
+  <button class="btn" onclick="App.addKeyframe()" style="font-size:11px;">+ 帧</button>
+  <button class="btn" onclick="App.clearKeyframes()" style="font-size:11px;">清除</button>
+</div>
+
+<div id="tooltip"></div>
+
+<!-- 使用普通script标签加载Three.js，兼容file://协议 -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="app.js"></script>
+<script>
+function toggleCameraModel(type, btn) {
+  if (App.hasCameraModel(type)) {
+    App.removeCameraModel(type);
+    btn.style.background = '';
+    btn.style.color = '';
+  } else {
+    App.addCameraModel(type);
+    btn.style.background = '#e94560';
+    btn.style.color = '#fff';
+  }
+}
+</script>
+</body>
+</html>
